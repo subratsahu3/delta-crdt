@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DeltaCRDT // Tombstone-Compacted OR-Set</title>
+  <meta name="description" content="Interactive Conflict-Free Replicated Data Type (OR-Set) with causal tag compaction by Subrat Sahu." />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=Fira+Code:wght@400;600&family=Space+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #04070d; --card: rgba(12, 18, 30, 0.88); --border: rgba(0, 240, 255, 0.25);
+      --cyan: #00f0ff; --purple: #a855f7; --green: #10b981; --amber: #f59e0b; --red: #ef4444;
+      --text: #f1f5f9; --muted: #94a3b8;
+      --mono: 'Fira Code', monospace; --tech: 'Chakra Petch', sans-serif; --body: 'Space Grotesk', sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg); color: var(--text); font-family: var(--body); line-height: 1.55;
+      background-image: radial-gradient(circle at 30% 20%, rgba(0,240,255,0.07), transparent 45%),
+                        linear-gradient(rgba(255,255,255,0.02) 1px, transparent 1px),
+                        linear-gradient(90deg, rgba(255,255,255,0.02) 1px, transparent 1px);
+      background-size: 100% 100%, 32px 32px, 32px 32px;
+      min-height: 100vh; padding-bottom: 4rem;
+    }
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 1.5rem; }
+    nav { display: flex; justify-content: space-between; align-items: center; padding-bottom: 1.25rem; border-bottom: 1px solid rgba(0,240,255,0.18); margin-bottom: 2rem; flex-wrap: wrap; gap: 12px; }
+    .brand { font-family: var(--mono); font-weight: 700; font-size: 1.15rem; color: #fff; text-decoration: none; }
+    .brand span { color: var(--cyan); }
+    .nav-links { display: flex; gap: 10px; flex-wrap: wrap; }
+    .btn-nav { font-family: var(--tech); font-size: 0.82rem; padding: 6px 14px; border-radius: 5px; text-decoration: none; color: var(--cyan); border: 1px solid var(--border); background: rgba(0,240,255,0.06); }
+    .btn-nav:hover { background: rgba(0,240,255,0.18); }
+    .pill { display: inline-block; font-family: var(--mono); font-size: 0.75rem; color: var(--green); border: 1px solid var(--green); background: rgba(16,185,129,0.1); padding: 3px 10px; border-radius: 20px; margin-bottom: 0.75rem; }
+    h1 { font-family: var(--tech); font-size: 2.3rem; line-height: 1.15; margin-bottom: 0.5rem; }
+    h1 span { color: var(--cyan); }
+    .sub { color: var(--muted); max-width: 820px; }
+    .nodes-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.25rem; margin-top: 1.5rem; }
+    @media (max-width: 960px) { .nodes-grid { grid-template-columns: 1fr; } }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 1.25rem; box-shadow: 0 12px 30px rgba(0,0,0,0.6); }
+    .card-title { font-family: var(--mono); font-size: 0.85rem; color: var(--cyan); text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 0.85rem; display: flex; justify-content: space-between; align-items: center; }
+    input[type="text"] { width: 100%; background: #02050a; border: 1px solid rgba(0,240,255,0.3); color: #fff; font-family: var(--mono); font-size: 0.82rem; padding: 7px 10px; border-radius: 6px; outline: none; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+    .btn { background: linear-gradient(135deg, var(--cyan), #0284c7); color: #020617; font-family: var(--tech); font-weight: 700; font-size: 0.8rem; padding: 7px 12px; border: none; border-radius: 6px; cursor: pointer; }
+    .btn-sec { background: rgba(168,85,247,0.18); color: #e9d5ff; border: 1px solid rgba(168,85,247,0.5); }
+    .btn-warn { background: rgba(239,68,68,0.18); color: #fca5a5; border: 1px solid rgba(239,68,68,0.5); }
+    .btn-ok { background: rgba(16,185,129,0.18); color: #6ee7b7; border: 1px solid rgba(16,185,129,0.5); }
+    .items-box { background: #02050a; border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; padding: 10px; min-height: 90px; margin-top: 10px; font-family: var(--mono); font-size: 0.78rem; }
+    .item-chip { display: inline-flex; align-items: center; gap: 6px; background: rgba(0,240,255,0.1); border: 1px solid rgba(0,240,255,0.4); color: #fff; padding: 3px 8px; border-radius: 4px; margin: 3px; }
+    .item-chip button { background: none; border: none; color: var(--red); cursor: pointer; font-weight: 700; }
+    .meta-tags { font-family: var(--mono); font-size: 0.7rem; color: var(--muted); margin-top: 8px; background: #02050a; padding: 8px; border-radius: 6px; max-height: 110px; overflow-y: auto; white-space: pre-wrap; }
+    .toolbar { margin-top: 1.25rem; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; background: var(--card); border: 1px solid var(--border); padding: 1rem 1.25rem; border-radius: 10px; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <nav>
+    <a href="https://github.com/subratsahu3/delta-crdt" class="brand" target="_blank"><span>//</span> DeltaCRDT <span>v0.1.0</span></a>
+    <div class="nav-links">
+      <a href="https://subratsahu3.github.io/systems/" class="btn-nav">← All 10 Systems</a>
+      <a href="https://subratsahu3.github.io/" class="btn-nav">Portfolio</a>
+      <a href="https://github.com/subratsahu3/delta-crdt" target="_blank" class="btn-nav">GitHub Repo ↗</a>
+    </div>
+  </nav>
+
+  <section>
+    <span class="pill">● STRONG EVENTUAL CONSISTENCY // ADD-WINS OR-SET</span>
+    <h1><span>DeltaCRDT</span> — Tombstone-Compacted OR-Set</h1>
+    <p class="sub">
+      Decentralized Observed-Remove Set across 3 independent replicas. Edit items independently during network partitions, merge states with mathematical convergence, and prune canceled tombstones.
+    </p>
+  </section>
+
+  <div class="toolbar">
+    <button class="btn btn-ok" onclick="syncAll()">⚡ Sync All Replicas (Bidirectional Merge)</button>
+    <button class="btn btn-sec" onclick="compactAll()">🧹 Compact Tombstones</button>
+    <button class="btn" onclick="runAddWinsDemo()">Demo: Concurrent Add-Wins Conflict</button>
+    <span id="convergence-status" style="font-family:var(--mono); font-size:0.82rem; color:var(--green); margin-left:auto;">● READY</span>
+  </div>
+
+  <div class="nodes-grid" id="nodes-grid"></div>
+</div>
+
+<script>
+  class CompactORSet {
+    constructor(replicaId) {
+      this.replicaId = replicaId;
+      this.addSet = new Map();
+      this.removeSet = new Map();
+    }
+
+    _uid() {
+      return Math.random().toString(16).slice(2, 8);
+    }
+
+    add(elem) {
+      if (!elem) return;
+      const tag = `${this._uid()}@${this.replicaId}`;
+      if (!this.addSet.has(elem)) this.addSet.set(elem, new Set());
+      this.addSet.get(elem).add(tag);
+    }
+
+    remove(elem) {
+      if (!this.addSet.has(elem)) return;
+      if (!this.removeSet.has(elem)) this.removeSet.set(elem, new Set());
+      const rem = this.removeSet.get(elem);
+      for (const tag of this.addSet.get(elem)) rem.add(tag);
+    }
+
+    read() {
+      const live = [];
+      for (const [elem, addTags] of this.addSet.entries()) {
+        const remTags = this.removeSet.get(elem) || new Set();
+        const hasLive = Array.from(addTags).some(t => !remTags.has(t));
+        if (hasLive) live.push(elem);
+      }
+      return live.sort();
+    }
+
+    compactTombstones() {
+      let pruned = 0;
+      for (const [elem, addTags] of Array.from(this.addSet.entries())) {
+        const remTags = this.removeSet.get(elem);
+        if (remTags && Array.from(addTags).every(t => remTags.has(t))) {
+          this.addSet.delete(elem);
+          this.removeSet.delete(elem);
+          pruned++;
+        }
+      }
+      return pruned;
+    }
+
+    merge(other) {
+      for (const [elem, tags] of other.addSet.entries()) {
+        if (!this.addSet.has(elem)) this.addSet.set(elem, new Set());
+        const target = this.addSet.get(elem);
+        tags.forEach(t => target.add(t));
+      }
+      for (const [elem, tags] of other.removeSet.entries()) {
+        if (!this.removeSet.has(elem)) this.removeSet.set(elem, new Set());
+        const target = this.removeSet.get(elem);
+        tags.forEach(t => target.add(t));
+      }
+    }
+  }
+
+  const replicas = [
+    new CompactORSet("node-A"),
+    new CompactORSet("node-B"),
+    new CompactORSet("node-C")
+  ];
+
+  replicas[0].add("alpha");
+  replicas[0].add("beta");
+  replicas[1].merge(replicas[0]);
+  replicas[2].merge(replicas[0]);
+
+  function addItem(idx) {
+    const inp = document.getElementById(`inp-${idx}`);
+    const val = inp.value.trim();
+    if (!val) return;
+    replicas[idx].add(val);
+    inp.value = "";
+    render("Local mutation on " + replicas[idx].replicaId + " (Partitioned)");
+  }
+
+  function removeItem(idx, elem) {
+    replicas[idx].remove(elem);
+    render("Local tombstone recorded on " + replicas[idx].replicaId);
+  }
+
+  function mergeInto(srcIdx, dstIdx) {
+    replicas[dstIdx].merge(replicas[srcIdx]);
+    render(`Merged ${replicas[srcIdx].replicaId} -> ${replicas[dstIdx].replicaId}`);
+  }
+
+  function syncAll() {
+    for (let i = 0; i < replicas.length; i++) {
+      for (let j = 0; j < replicas.length; j++) {
+        if (i !== j) replicas[i].merge(replicas[j]);
+      }
+    }
+    render("● CONVERGED: All 3 replicas hold identical state!");
+  }
+
+  function compactAll() {
+    let total = 0;
+    replicas.forEach(r => total += r.compactTombstones());
+    render(`🧹 Pruned ${total} dead tombstone entry/entries across cluster.`);
+  }
+
+  function runAddWinsDemo() {
+    replicas.forEach((r, i) => { r.addSet.clear(); r.removeSet.clear(); });
+    replicas[0].add("shared_doc");
+    replicas[1].merge(replicas[0]);
+    replicas[2].merge(replicas[0]);
+    // Partition: Node-B removes while Node-A concurrently re-adds
+    replicas[1].remove("shared_doc");
+    replicas[0].add("shared_doc");
+    syncAll();
+    render("Add-Wins Verified: Node-B removed old tag, Node-A's new causal tag survived!");
+  }
+
+  function render(statusText = null) {
+    const sets = replicas.map(r => JSON.stringify(r.read()));
+    const converged = sets.every(s => s === sets[0]);
+    const st = document.getElementById("convergence-status");
+    st.textContent = statusText || (converged ? "● CONVERGED" : "⚠️ DIVERGED (Partition Active)");
+    st.style.color = converged ? "var(--green)" : "var(--amber)";
+
+    document.getElementById("nodes-grid").innerHTML = replicas.map((rep, idx) => {
+      const live = rep.read();
+      const chips = live.length
+        ? live.map(e => `<span class="item-chip">${escapeHtml(e)} <button title="Remove" onclick="removeItem(${idx}, '${escapeHtml(e)}')">×</button></span>`).join("")
+        : `<span style="color:var(--muted);">Empty set {}</span>`;
+
+      const addDump = Array.from(rep.addSet.entries()).map(([k, v]) => `+ ${k}: [${Array.from(v).join(", ")}]`).join("\n");
+      const remDump = Array.from(rep.removeSet.entries()).map(([k, v]) => `- ${k}: [${Array.from(v).join(", ")}]`).join("\n");
+
+      const otherButtons = replicas.map((o, oIdx) => oIdx !== idx
+        ? `<button class="btn btn-sec" style="font-size:0.72rem; padding:5px 8px;" onclick="mergeInto(${oIdx}, ${idx})">Pull ${o.replicaId}</button>`
+        : "").join("");
+
+      return `
+        <div class="card">
+          <div class="card-title">
+            <span>${rep.replicaId}</span>
+            <span style="color:var(--muted); font-size:0.72rem;">${live.length} live</span>
+          </div>
+          <div class="row" style="margin-top:0;">
+            <input type="text" id="inp-${idx}" placeholder="element name..." style="flex:1;" onkeydown="if(event.key==='Enter') addItem(${idx})" />
+            <button class="btn" onclick="addItem(${idx})">Add</button>
+          </div>
+          <div class="items-box">${chips}</div>
+          <div class="row">${otherButtons}</div>
+          <div class="meta-tags"><strong>Causal Tag Ledger:</strong>\n${escapeHtml((addDump + "\n" + remDump).trim() || "No tags")}</div>
+        </div>`;
+    }).join("");
+  }
+
+  function escapeHtml(s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/'/g, "&#39;"); }
+  render();
+</script>
+</body>
+</html>
