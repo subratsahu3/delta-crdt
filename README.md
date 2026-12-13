@@ -1,5 +1,7 @@
 # DeltaCRDT: Tombstone-Compacted Observed-Remove Set
 
+[![CI](https://github.com/subratsahu3/delta-crdt/actions/workflows/ci.yml/badge.svg)](https://github.com/subratsahu3/delta-crdt/actions/workflows/ci.yml)
+
 **Live Interactive Web App:** [https://subratsahu3.github.io/delta-crdt/](https://subratsahu3.github.io/delta-crdt/)
 
 
